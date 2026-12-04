@@ -14,7 +14,7 @@ Real-world issues encountered and resolved during hands-on sysadmin/DevOps work.
 | Site-to-Site VPN: AWS VPC ↔ Simulated On-Prem (strongSwan).md| A hands-on lab where I connect an AWS VPC to a simulated "on-prem" network over an IPsec Site-to-Site VPN, using Terraform for the AWS side and strongSwan on an Ubuntu EC2 instance as the customer gateway.  |
 | Artemis consumer stop | Investigated the issue of consumers stopping in the Artemis system. |
 | strongswan-site-to-site.md | StrongSwan IKEv2 site-to-site VPN between two AlmaLinux servers using PSK auth, tested with dummy subnets |
-| Automated Tomcat 11 Server Provisioning | A Bash script that provisions a fresh Linux server with Java 21 and Apache Tomcat 11, then hardens SSH. |
+| Tomcat 11 Setup/Server Provisioning | A Bash script that provisions a fresh Linux server with Java 21 and Apache Tomcat 11, then hardens SSH. |
 ## Environment
 
 Beyond Systems IT Internship — Lagos, Nigeria
