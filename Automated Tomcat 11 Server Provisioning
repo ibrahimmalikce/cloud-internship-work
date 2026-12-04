@@ -1,0 +1,64 @@
+# Automated Tomcat 11 Server Provisioning
+
+A Bash script that provisions a fresh Linux server with Java 21 and Apache Tomcat 11, then hardens SSH. Built during my Cloud Engineering internship at Beyond Systems Nigeria and used to configure 3 servers (2x Ubuntu 24.04, 1x RHEL-family).
+
+## What it does
+
+| # | Task | How |
+|---|------|-----|
+| 1 | Install Java 21 | `openjdk-21-jdk` (apt) / `java-21-openjdk-devel` (dnf) |
+| 2 | Install Tomcat 11 as a service | Downloads latest 11.x from Apache, runs as dedicated `tomcat` user via a systemd unit |
+| 3 | Change Tomcat port 8080 to 8585 | `sed` on `conf/server.xml` |
+| 4 | Give Tomcat 50% of RAM | `-XX:InitialRAMPercentage=50.0 -XX:MaxRAMPercentage=50.0` in `CATALINA_OPTS` |
+| 5 | Tomcat user with `manager-gui` | Edits `conf/tomcat-users.xml` |
+| 6 | Manager reachable from the Internet | Opens the `RemoteCIDRValve` in `webapps/manager/META-INF/context.xml` |
+| 7 | SSH port 22 to 4305 | `sshd_config` + firewall (ufw/firewalld) + SELinux port label |
+| 8 | Create user `beyond` | `useradd` + `chpasswd` |
+| 9 | Make `beyond` a sudoer | Added to `sudo` (Debian) or `wheel` (RHEL) |
+| 10 | Disable root SSH login | `PermitRootLogin no` |
+
+SSH changes run last so a failure earlier in the script can't lock you out.
+
+## Usage
+
+Run as root on the target server. Passwords are passed as environment variables so they are never stored in the script:
+
+```bash
+BEYOND_PASS='<password>' TOMCAT_PASS='<password>' bash setup-tomcat-server.sh
+```
+
+Optional: `TOMCAT_USER_NAME` (default `tcadmin`).
+
+**Before closing your session**, test from a second terminal:
+
+```bash
+ssh -p 4305 beyond@<server-ip>
+```
+
+Then open `http://<server-ip>:8585/manager/html`.
+
+## Verification
+
+```bash
+sudo sshd -T | grep -E '^(port|permitrootlogin)'     # port 4305, permitrootlogin no
+sudo systemctl is-active tomcat                      # active
+sudo ss -tlnp | grep -E '8585|4305'                  # both listening
+ps -o args= -C java | grep -o 'MaxRAMPercentage=[0-9.]*'   # 50.0
+```
+
+## Problems I hit and how I fixed them
+
+- **Manager returned 404 after install.** Tomcat 11 uses `RemoteCIDRValve` (CIDR notation), not the regex-based `RemoteAddrValve`. Setting `allow=".*"` made the valve fail and the Manager never started. Fix: `allow="0.0.0.0/0,::/0"`.
+- **SSH stayed on port 22 on Ubuntu 24.04.** `ssh.socket` (systemd socket activation) holds the listening port, so changing `sshd_config` and restarting `ssh` is not enough. Fix: `systemctl disable --now ssh.socket`, then restart `ssh`.
+- **Silent script bug.** `systemctl list-unit-files | grep -q` combined with `set -o pipefail` returned a false negative (SIGPIPE), skipping the socket fix. Replaced with `systemctl cat ssh.socket`.
+- **Different distros.** The script detects `apt` vs `dnf` and adapts packages, sudo group and firewall tooling.
+
+## Security notes
+
+- The Tomcat Manager is intentionally exposed to the Internet over plain HTTP (a requirement of the task). In production, use a strong password, restrict by source IP, and put it behind HTTPS.
+- Clear shell history after running the script, since the passwords appear on the command line.
+- Use SSH keys and disable password authentication where possible.
+
+## Tech
+
+Bash, systemd, OpenSSH, Apache Tomcat 11, OpenJDK 21, ufw / firewalld, SELinux.
